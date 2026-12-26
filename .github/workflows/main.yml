@@ -39,7 +39,8 @@ jobs:
             await page.getByText(/Registered/i).first().waitFor({ timeout: 30000 });
             log('dialer Registered');
             await page.locator('input[placeholder*="number" i], input[type="tel"], input[inputmode="tel"]').first().fill(number);
-            await page.getByRole('button', { name: /^call$/i }).first().click();
+            console.log('buttons:', await page.locator('button').allInnerTexts());
+            await page.locator('button').filter({ hasText: /call/i }).first().click({ timeout: 10000 });
             log('calling', number);
             await page.waitForTimeout(ringSec * 1000);
             const hang = page.getByRole('button', { name: /hang ?up|end call/i }).first();
