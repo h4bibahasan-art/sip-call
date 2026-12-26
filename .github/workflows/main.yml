@@ -11,20 +11,19 @@ jobs:
     steps:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && mkdir -p wakeup && pip install -q edge-tts && edge-tts --voice bn-BD-NabanitaNeural --text 'আসসালামু আলাইকুম। ভোর পাঁচটা বেজে গেছে, ঘুম থেকে উঠুন। ফজরের সময় হয়ে গেছে।' --write-media wakeup/wake.mp3 && ffmpeg -y -loglevel error -i wakeup/wake.mp3 -ar 48000 -ac 1 wakeup/wake.wav
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && mkdir -p wakeup && pip install -q edge-tts && edge-tts --voice bn-BD-PradeepNeural --text 'জান উঠো, পাঁচটা বেজে গেছে, তোমার অনেক কাজ আছে। জান উঠো, পাঁচটা বেজে গেছে, তোমার অনেক কাজ আছে।' --write-media wakeup/wake.mp3 && ffmpeg -y -loglevel error -i wakeup/wake.mp3 -ar 48000 -ac 1 wakeup/wake.wav
       - run: npm i playwright-core && npx playwright-core install --with-deps chromium-headless-shell || npx playwright install --with-deps chromium
       - name: Write dialer
         run: |
           cat > dial.mjs <<'EOF'
           import { chromium } from 'playwright-core';
-          const number = process.argv[2], ringSec = Number(process.argv[3] || 30);
+          const number = process.argv[2];
           const user = process.env.AMARIP_USER, pass = process.env.AMARIP_PASS;
           const log = (...a) => console.log(new Date().toISOString(), ...a);
           const browser = await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--no-sandbox','--use-file-for-fake-audio-capture=wakeup/wake.wav']});
           try {
             const ctx = await browser.newContext({ permissions: ['microphone'] });
             const page = await ctx.newPage();
-            page.on('console', m => { if (/error|fail|mic/i.test(m.text())) log('page:', m.text()); });
             await page.goto('https://amarip.net/', { waitUntil: 'domcontentloaded', timeout: 60000 });
             const passInput = page.locator('input[type="password"]').first();
             if (await passInput.isVisible().catch(() => false)) {
@@ -38,22 +37,32 @@ jobs:
             await page.goto('https://amarip.net/#dialer', { waitUntil: 'domcontentloaded' });
             await page.getByText(/Registered/i).first().waitFor({ timeout: 30000 });
             log('dialer Registered');
-            await page.locator('input[placeholder*="number" i], input[type="tel"], input[inputmode="tel"]').first().fill(number);
-            console.log('buttons:', await page.locator('button').allInnerTexts());
-            await page.locator('button').filter({ hasText: /call/i }).first().click({ timeout: 10000 });
-            log('calling', number);
-            await page.waitForTimeout(ringSec * 1000);
-            const hang = page.getByRole('button', { name: /hang ?up|end call/i }).first();
-            if (await hang.isVisible().catch(() => false)) { await hang.click(); log('hung up'); }
-            else log('no hang-up button (call may not have connected)');
-            await page.waitForTimeout(3000);
-            await page.goto('https://amarip.net/#cdr', { waitUntil: 'domcontentloaded' });
-            await page.waitForTimeout(3000);
-            console.log((await page.locator('body').innerText()).slice(0, 2000));
+            for (let attempt = 1; attempt <= 10; attempt++) {
+              await page.locator('input[placeholder*="number" i], input[type="tel"], input[inputmode="tel"]').first().fill(number);
+              await page.locator('button').filter({ hasText: /call/i }).first().click({ timeout: 10000 });
+              log('attempt', attempt, 'calling', number);
+              let answered = false;
+              for (let s = 0; s < 30; s++) {
+                await page.waitForTimeout(1000);
+                const text = await page.locator('body').innerText();
+                if (/in call|connected|00:0[1-9]|00:[1-9]\d/i.test(text)) { answered = true; break; }
+              }
+              if (answered) {
+                log('answered, playing voice');
+                await page.waitForTimeout(20000);
+                const hang = page.getByRole('button', { name: /hang ?up|end call/i }).first();
+                if (await hang.isVisible().catch(() => false)) await hang.click();
+                break;
+              }
+              log('no answer, retrying');
+              const hang = page.getByRole('button', { name: /hang ?up|end call|cancel/i }).first();
+              if (await hang.isVisible().catch(() => false)) await hang.click().catch(() => {});
+              await page.waitForTimeout(5000);
+            }
           } finally { await browser.close(); }
           EOF
       - env:
           AMARIP_USER: ${{ secrets.AMARIP_USER }}
           AMARIP_PASS: ${{ secrets.AMARIP_PASS }}
           WAKE_NUMBER: ${{ secrets.WAKE_NUMBER }}
-        run: node dial.mjs "${{ inputs.number || env.WAKE_NUMBER }}" 30
+        run: node dial.mjs "${{ inputs.number || env.WAKE_NUMBER }}"
