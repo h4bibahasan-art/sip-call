@@ -34,10 +34,9 @@ jobs:
               if (await passInput.isVisible().catch(() => false)) throw new Error('login failed');
               log('login ok');
             }
-            await page.goto('https://amarip.net/#dialer', { waitUntil: 'domcontentloaded' });
-            await page.getByText(/Registered/i).first().waitFor({ timeout: 30000 });
-            log('dialer Registered');
             for (let attempt = 1; attempt <= 10; attempt++) {
+              await page.goto('https://amarip.net/#dialer', { waitUntil: 'domcontentloaded' });
+              await page.getByText(/Registered/i).first().waitFor({ timeout: 30000 });
               await page.locator('input[placeholder*="number" i], input[type="tel"], input[inputmode="tel"]').first().fill(number);
               await page.locator('button').filter({ hasText: /call/i }).first().click({ timeout: 10000 });
               log('attempt', attempt, 'calling', number);
