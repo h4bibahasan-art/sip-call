@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: mkdir -p wakeup && pip install -q edge-tts && edge-tts --voice bn-BD-NabanitaNeural --text 'আসসালামু আলাইকুম। ভোর পাঁচটা বেজে গেছে, ঘুম থেকে উঠুন। ফজরের সময় হয়ে গেছে।' --write-media wakeup/wake.mp3 && ffmpeg -y -loglevel error -i wakeup/wake.mp3 -ar 48000 -ac 1 wakeup/wake.wav
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && mkdir -p wakeup && pip install -q edge-tts && edge-tts --voice bn-BD-NabanitaNeural --text 'আসসালামু আলাইকুম। ভোর পাঁচটা বেজে গেছে, ঘুম থেকে উঠুন। ফজরের সময় হয়ে গেছে।' --write-media wakeup/wake.mp3 && ffmpeg -y -loglevel error -i wakeup/wake.mp3 -ar 48000 -ac 1 wakeup/wake.wav
       - run: cd wakeup && npm i playwright-core && cd .. && npx playwright-core install --with-deps chromium-headless-shell || npx playwright install --with-deps chromium
       - env:
           AMARIP_USER: ${{ secrets.AMARIP_USER }}
