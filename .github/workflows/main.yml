@@ -15,53 +15,9 @@ jobs:
         with: {node-version: 22}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && mkdir -p wakeup && pip install -q edge-tts && edge-tts --voice bn-BD-PradeepNeural --text 'জান উঠো, পাঁচটা বেজে গেছে, তোমার অনেক কাজ আছে। জান উঠো, পাঁচটা বেজে গেছে, তোমার অনেক কাজ আছে।' --write-media wakeup/wake.mp3 && ffmpeg -y -loglevel error -i wakeup/wake.mp3 -ar 48000 -ac 1 wakeup/wake.wav
       - run: npm i playwright-core && npx playwright-core install --with-deps chromium-headless-shell || npx playwright install --with-deps chromium
-      - name: Write dialer
-        run: |
-          cat > dial.mjs <<'EOF'
-          import { chromium } from 'playwright-core';
-          const number = process.argv[2];
-          const user = process.env.AMARIP_USER, pass = process.env.AMARIP_PASS;
-          const log = (...a) => console.log(new Date().toISOString(), ...a);
-          const browser = await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--no-sandbox','--use-file-for-fake-audio-capture=wakeup/wake.wav']});
-          try {
-            const ctx = await browser.newContext({ permissions: ['microphone'] });
-            const page = await ctx.newPage();
-            await page.goto('https://amarip.net/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-            const passInput = page.locator('input[type="password"]').first();
-            if (await passInput.isVisible().catch(() => false)) {
-              await page.locator('input[type="text"], input[type="email"], input:not([type])').first().fill(user);
-              await passInput.fill(pass);
-              await page.getByRole('button', { name: /log ?in|sign ?in/i }).first().click().catch(() => passInput.press('Enter'));
-              await page.waitForTimeout(4000);
-              if (await passInput.isVisible().catch(() => false)) throw new Error('login failed');
-              log('login ok');
-            }
-            for (let attempt = 1; attempt <= 10; attempt++) {
-              await page.goto('https://amarip.net/#dialer', { waitUntil: 'domcontentloaded' });
-              await page.reload({ waitUntil: 'domcontentloaded' });
-              await page.getByText(/Registered/i).first().waitFor({ timeout: 30000 });
-              await page.locator('input[placeholder*="number" i], input[type="tel"], input[inputmode="tel"]').first().fill(number);
-              await page.locator('button').filter({ hasText: /call/i }).first().click({ timeout: 10000 });
-              log('attempt', attempt, 'calling', number);
-              let answered = false;
-              for (let s = 0; s < 30; s++) {
-                await page.waitForTimeout(1000);
-                const text = await page.locator('body').innerText();
-                if (/in call|connected/i.test(text)) { answered = true; break; }
-                if (/call ended|ended|rejected|busy|failed/i.test(text)) break;
-              }
-              if (answered) {
-                log('answered, playing voice');
-                let cut = false;
-                for (let s = 0; s < 20; s++) {
-                  await page.waitForTimeout(1000);
-                  const text = await page.locator('body').innerText();
-                  if (!/in call|connected/i.test(text)) { cut = true; break; }
-                }
-                if (!cut) {
-                  const hang = page.getByRole('button', { name: /hang ?up|end call/i }).first();
-                  if (await hang.isVisible().catch(() => false)) await hang.click();
-                  log('voice done');
-                  break;
-                }
-                log
+      - run: echo 'aW1wb3J0IHsgY2hyb21pdW0gfSBmcm9tICdwbGF5d3JpZ2h0LWNvcmUnOwpjb25zdCBudW1iZXIgPSBwcm9jZXNzLmFyZ3ZbMl07CmNvbnN0IHVzZXIgPSBwcm9jZXNzLmVudi5BTUFSSVBfVVNFUiwgcGFzcyA9IHByb2Nlc3MuZW52LkFNQVJJUF9QQVNTOwpjb25zdCBsb2cgPSAoLi4uYSkgPT4gY29uc29sZS5sb2cobmV3IERhdGUoKS50b0lTT1N0cmluZygpLCAuLi5hKTsKY29uc3QgYnJvd3NlciA9IGF3YWl0IGNocm9taXVtLmxhdW5jaCh7aGVhZGxlc3M6dHJ1ZSxhcmdzOlsnLS11c2UtZmFrZS1kZXZpY2UtZm9yLW1lZGlhLXN0cmVhbScsJy0tdXNlLWZha2UtdWktZm9yLW1lZGlhLXN0cmVhbScsJy0tYXV0b3BsYXktcG9saWN5PW5vLXVzZXItZ2VzdHVyZS1yZXF1aXJlZCcsJy0tbm8tc2FuZGJveCcsJy0tdXNlLWZpbGUtZm9yLWZha2UtYXVkaW8tY2FwdHVyZT13YWtldXAvd2FrZS53YXYnXX0pOwp0cnkgewogIGNvbnN0IGN0eCA9IGF3YWl0IGJyb3dzZXIubmV3Q29udGV4dCh7IHBlcm1pc3Npb25zOiBbJ21pY3JvcGhvbmUnXSB9KTsKICBjb25zdCBwYWdlID0gYXdhaXQgY3R4Lm5ld1BhZ2UoKTsKICBhd2FpdCBwYWdlLmdvdG8oJ2h0dHBzOi8vYW1hcmlwLm5ldC8nLCB7IHdhaXRVbnRpbDogJ2RvbWNvbnRlbnRsb2FkZWQnLCB0aW1lb3V0OiA2MDAwMCB9KTsKICBjb25zdCBwYXNzSW5wdXQgPSBwYWdlLmxvY2F0b3IoJ2lucHV0W3R5cGU9InBhc3N3b3JkIl0nKS5maXJzdCgpOwogIGlmIChhd2FpdCBwYXNzSW5wdXQuaXNWaXNpYmxlKCkuY2F0Y2goKCkgPT4gZmFsc2UpKSB7CiAgICBhd2FpdCBwYWdlLmxvY2F0b3IoJ2lucHV0W3R5cGU9InRleHQiXSwgaW5wdXRbdHlwZT0iZW1haWwiXSwgaW5wdXQ6bm90KFt0eXBlXSknKS5maXJzdCgpLmZpbGwodXNlcik7CiAgICBhd2FpdCBwYXNzSW5wdXQuZmlsbChwYXNzKTsKICAgIGF3YWl0IHBhZ2UuZ2V0QnlSb2xlKCdidXR0b24nLCB7IG5hbWU6IC9sb2cgP2lufHNpZ24gP2luL2kgfSkuZmlyc3QoKS5jbGljaygpLmNhdGNoKCgpID0+IHBhc3NJbnB1dC5wcmVzcygnRW50ZXInKSk7CiAgICBhd2FpdCBwYWdlLndhaXRGb3JUaW1lb3V0KDQwMDApOwogICAgaWYgKGF3YWl0IHBhc3NJbnB1dC5pc1Zpc2libGUoKS5jYXRjaCgoKSA9PiBmYWxzZSkpIHRocm93IG5ldyBFcnJvcignbG9naW4gZmFpbGVkJyk7CiAgICBsb2coJ2xvZ2luIG9rJyk7CiAgfQogIGZvciAobGV0IGF0dGVtcHQgPSAxOyBhdHRlbXB0IDw9IDEwOyBhdHRlbXB0KyspIHsKICAgIGF3YWl0IHBhZ2UuZ290bygnaHR0cHM6Ly9hbWFyaXAubmV0LyNkaWFsZXInLCB7IHdhaXRVbnRpbDogJ2RvbWNvbnRlbnRsb2FkZWQnIH0pOwogICAgYXdhaXQgcGFnZS5yZWxvYWQoeyB3YWl0VW50aWw6ICdkb21jb250ZW50bG9hZGVkJyB9KTsKICAgIGF3YWl0IHBhZ2UuZ2V0QnlUZXh0KC9SZWdpc3RlcmVkL2kpLmZpcnN0KCkud2FpdEZvcih7IHRpbWVvdXQ6IDMwMDAwIH0pOwogICAgYXdhaXQgcGFnZS5sb2NhdG9yKCdpbnB1dFtwbGFjZWhvbGRlcio9Im51bWJlciIgaV0sIGlucHV0W3R5cGU9InRlbCJdLCBpbnB1dFtpbnB1dG1vZGU9InRlbCJdJykuZmlyc3QoKS5maWxsKG51bWJlcik7CiAgICBhd2FpdCBwYWdlLmxvY2F0b3IoJ2J1dHRvbicpLmZpbHRlcih7IGhhc1RleHQ6IC9jYWxsL2kgfSkuZmlyc3QoKS5jbGljayh7IHRpbWVvdXQ6IDEwMDAwIH0pOwogICAgbG9nKCdhdHRlbXB0JywgYXR0ZW1wdCwgJ2NhbGxpbmcnLCBudW1iZXIpOwogICAgbGV0IGFuc3dlcmVkID0gZmFsc2U7CiAgICBmb3IgKGxldCBzID0gMDsgcyA8IDMwOyBzKyspIHsKICAgICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCgxMDAwKTsKICAgICAgY29uc3QgdGV4dCA9IGF3YWl0IHBhZ2UubG9jYXRvcignYm9keScpLmlubmVyVGV4dCgpOwogICAgICBpZiAoL2luIGNhbGx8Y29ubmVjdGVkL2kudGVzdCh0ZXh0KSkgeyBhbnN3ZXJlZCA9IHRydWU7IGJyZWFrOyB9CiAgICAgIGlmICgvY2FsbCBlbmRlZHxlbmRlZHxyZWplY3RlZHxidXN5fGZhaWxlZC9pLnRlc3QodGV4dCkpIGJyZWFrOwogICAgfQogICAgaWYgKGFuc3dlcmVkKSB7CiAgICAgIGxvZygnYW5zd2VyZWQsIHBsYXlpbmcgdm9pY2UnKTsKICAgICAgbGV0IGN1dCA9IGZhbHNlOwogICAgICBmb3IgKGxldCBzID0gMDsgcyA8IDIwOyBzKyspIHsKICAgICAgICBhd2FpdCBwYWdlLndhaXRGb3JUaW1lb3V0KDEwMDApOwogICAgICAgIGNvbnN0IHRleHQgPSBhd2FpdCBwYWdlLmxvY2F0b3IoJ2JvZHknKS5pbm5lclRleHQoKTsKICAgICAgICBpZiAoIS9pbiBjYWxsfGNvbm5lY3RlZC9pLnRlc3QodGV4dCkpIHsgY3V0ID0gdHJ1ZTsgYnJlYWs7IH0KICAgICAgfQogICAgICBpZiAoIWN1dCkgewogICAgICAgIGNvbnN0IGhhbmcgPSBwYWdlLmdldEJ5Um9sZSgnYnV0dG9uJywgeyBuYW1lOiAvaGFuZyA/dXB8ZW5kIGNhbGwvaSB9KS5maXJzdCgpOwogICAgICAgIGlmIChhd2FpdCBoYW5nLmlzVmlzaWJsZSgpLmNhdGNoKCgpID0+IGZhbHNlKSkgYXdhaXQgaGFuZy5jbGljaygpOwogICAgICAgIGxvZygndm9pY2UgZG9uZScpOwogICAgICAgIGJyZWFrOwogICAgICB9CiAgICAgIGxvZygnY3V0IGR1cmluZyB2b2ljZSwgcmV0cnlpbmcnKTsKICAgIH0gZWxzZSBsb2coJ25vIGFuc3dlciAvIGN1dCwgcmV0cnlpbmcnKTsKICAgIGNvbnN0IGhhbmcgPSBwYWdlLmdldEJ5Um9sZSgnYnV0dG9uJywgeyBuYW1lOiAvaGFuZyA/dXB8ZW5kIGNhbGx8Y2FuY2VsL2kgfSkuZmlyc3QoKTsKICAgIGlmIChhd2FpdCBoYW5nLmlzVmlzaWJsZSgpLmNhdGNoKCgpID0+IGZhbHNlKSkgYXdhaXQgaGFuZy5jbGljaygpLmNhdGNoKCgpID0+IHt9KTsKICAgIGF3YWl0IHBhZ2Uud2FpdEZvclRpbWVvdXQoNTAwMCk7CiAgfQp9IGZpbmFsbHkgeyBhd2FpdCBicm93c2VyLmNsb3NlKCk7IH0K' | base64 -d > dial.mjs
+      - env:
+          AMARIP_USER: ${{ secrets.AMARIP_USER }}
+          AMARIP_PASS: ${{ secrets.AMARIP_PASS }}
+          WAKE_NUMBER: ${{ secrets.WAKE_NUMBER }}
+        run: node dial.mjs "${{ inputs.number || env.WAKE_NUMBER }}"
