@@ -5,6 +5,8 @@ on:
       number: {description: 'Number to call', required: true, default: '01893669791'}
   schedule:
     - cron: '0 23 * * *'
+    - cron: '5 23 * * *'
+    - cron: '10 23 * * *'
 jobs:
   call:
     runs-on: ubuntu-latest
@@ -62,16 +64,4 @@ jobs:
                   log('voice done');
                   break;
                 }
-                log('cut during voice, retrying');
-              } else log('no answer / cut, retrying');
-              const hang = page.getByRole('button', { name: /hang ?up|end call|cancel/i }).first();
-              if (await hang.isVisible().catch(() => false)) await hang.click().catch(() => {});
-              await page.waitForTimeout(5000);
-            }
-          } finally { await browser.close(); }
-          EOF
-      - env:
-          AMARIP_USER: ${{ secrets.AMARIP_USER }}
-          AMARIP_PASS: ${{ secrets.AMARIP_PASS }}
-          WAKE_NUMBER: ${{ secrets.WAKE_NUMBER }}
-        run: node dial.mjs "${{ inputs.number || env.WAKE_NUMBER }}"
+                log
